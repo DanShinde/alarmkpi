@@ -57,6 +57,18 @@ made from [`examples/demo_journal.csv`](examples/demo_journal.csv).
 
 ## Your alarm journal
 
+Excel exports (`.xlsx`) can be read directly with the optional Excel extra:
+
+```bash
+pip install "alarmkpi[excel]"
+alarmkpi report alarm_journal.xlsx --sheet "Alarm History" --html report.html
+```
+
+Omit `--sheet` to use the first worksheet. Put column headers in row 1. Native Excel
+date/time cells are read directly. Text timestamps use the usual parsing rules and
+`--time-format` when given. If the journal has formulas, recalculate and save it in
+Excel first so that the workbook contains their results.
+
 Any CSV with one row per alarm event works. Columns are found by their usual names
 (`EventTime`/`Timestamp`/`Time`, `Source`/`Tag`/`Alarm`, `EventState`/`State`/`Type`,
 `Priority`/`Severity`, `Message`/`Description`, `Area`/`Unit`), comma, semicolon or tab
@@ -83,6 +95,8 @@ area, `--start`/`--end` to cut the window, `--markdown`/`--json FILE` for other 
 `--fail-on poor` to make a scheduled job fail when performance slips.
 
 ## Python API
+
+Use `read_journal(path, sheet=...)` for XLSX input or automatic CSV/XLSX selection.
 
 ```python
 from alarmkpi import Settings, analyze, read_csv

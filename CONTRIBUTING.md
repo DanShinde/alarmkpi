@@ -21,8 +21,9 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 ```
 
-- `events.py` reads CSV into `Event`s, `analysis.py` computes the metrics, `benchmarks.py`
+- `events.py` reads CSV and optional XLSX journals into `Event`s, `analysis.py` computes the metrics, `benchmarks.py`
   holds the ISA-18.2 / EEMUA 191 targets, `report.py` renders HTML, `summary.py` text,
   Markdown and JSON.
-- Keep the package dependency-free and the HTML report a single file without JavaScript.
+- Keep the core dependency-free and the HTML report a single file without JavaScript.
+- Run `uv run --extra excel pytest` to include the XLSX reader tests.
 - Add a test for every change and a line in `CHANGELOG.md` under *Unreleased*.

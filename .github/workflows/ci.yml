@@ -36,8 +36,8 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: uv sync
-      - run: uv run pytest -v --cov=alarmkpi --cov-report=term-missing
+      - run: uv sync --extra excel
+      - run: uv run --extra excel pytest -v --cov=alarmkpi --cov-report=term-missing
 
   build:
     runs-on: ubuntu-latest

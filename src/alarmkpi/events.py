@@ -1,4 +1,4 @@
-"""Reading alarm journals (CSV) into a list of :class:`Event` objects.
+"""Reading alarm journals into a list of :class:`Event` objects.
 
 Alarm systems export very different CSV layouts. Columns are found by name
 (``EventTime``, ``Timestamp``, ``Source``, ``Tag``, ``State``, ``Priority`` ...)
@@ -10,11 +10,12 @@ from __future__ import annotations
 import csv
 import io
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from zipfile import BadZipFile
 
 Kind = Literal["active", "clear", "ack", "other"]
 
@@ -62,7 +63,7 @@ TIME_FORMATS = (
 
 
 class JournalError(ValueError):
-    """The CSV could not be understood as an alarm journal."""
+    """The input could not be understood as an alarm journal."""
 
 
 @dataclass(frozen=True)
@@ -233,6 +234,31 @@ def read_text(
     headers = reader.fieldnames or []
     if not headers:
         raise JournalError(f"{source}: empty file")
+    return _read_rows(
+        headers,
+        reader,
+        source=source,
+        preset=preset,
+        time_format=time_format,
+        state_map=state_map,
+        **columns,
+    )
+
+
+def _cell_text(value: object) -> str:
+    return "" if value is None else str(value)
+
+
+def _read_rows(
+    headers: Sequence[str],
+    rows: Iterable[Mapping[str, object]],
+    *,
+    source: str,
+    preset: str | None = None,
+    time_format: str | None = None,
+    state_map: dict[str, Kind] | None = None,
+    **columns: str | None,
+) -> Journal:
     given: dict[str, str | None] = {}
     states: dict[str, Kind] = {}
     if preset:
@@ -248,20 +274,25 @@ def read_text(
     events: list[Event] = []
     skipped = 0
     first_error = ""
-    for row in reader:
-        raw_time = (row.get(cols.time) or "").strip()
-        tag = (row.get(cols.tag) or "").strip()
+    for row in rows:
+        cell_time = row.get(cols.time)
+        raw_time = cell_time if isinstance(cell_time, datetime) else _cell_text(cell_time).strip()
+        tag = _cell_text(row.get(cols.tag)).strip()
         if not raw_time or not tag:
             skipped += 1
             continue
         try:
-            time = parse_time(raw_time, time_format)
+            time = (
+                _naive(raw_time)
+                if isinstance(raw_time, datetime)
+                else parse_time(raw_time, time_format)
+            )
         except ValueError as exc:
             skipped += 1
             first_error = first_error or str(exc)
             continue
         if cols.state:
-            raw_state = row.get(cols.state) or ""
+            raw_state = _cell_text(row.get(cols.state))
             kind: Kind = states.get(_norm(raw_state)) or classify(raw_state)
         else:
             kind = "active"
@@ -270,9 +301,9 @@ def read_text(
                 time=time,
                 tag=tag,
                 kind=kind,
-                priority=(row.get(cols.priority) or "").strip() if cols.priority else "",
-                message=(row.get(cols.message) or "").strip() if cols.message else "",
-                area=(row.get(cols.area) or "").strip() if cols.area else "",
+                priority=_cell_text(row.get(cols.priority)).strip() if cols.priority else "",
+                message=_cell_text(row.get(cols.message)).strip() if cols.message else "",
+                area=_cell_text(row.get(cols.area)).strip() if cols.area else "",
             )
         )
     if not events:
@@ -297,6 +328,49 @@ def read_csv(path: str | Path, **kwargs: Any) -> Journal:
         except UnicodeDecodeError:
             continue
     return read_text(text, source=str(p), **kwargs)
+
+
+def read_journal(path: str | Path, *, sheet: str | None = None, **kwargs: Any) -> Journal:
+    """Read a CSV or XLSX alarm journal. XLSX defaults to the first worksheet."""
+    p = Path(path)
+    if p.suffix.lower() != ".xlsx":
+        if sheet is not None:
+            raise JournalError("--sheet requires an .xlsx journal")
+        return read_csv(p, **kwargs)
+
+    try:
+        from openpyxl import load_workbook
+        from openpyxl.utils.exceptions import InvalidFileException
+    except ImportError as exc:
+        raise JournalError(
+            "Excel input requires the optional extra: pip install 'alarmkpi[excel]'"
+        ) from exc
+
+    try:
+        book = load_workbook(p, read_only=True, data_only=True, keep_links=False)
+    except (BadZipFile, InvalidFileException) as exc:
+        raise JournalError(f"{p}: unable to read Excel workbook ({exc})") from exc
+    try:
+        worksheets = book.worksheets
+        if not worksheets:
+            raise JournalError(f"{p}: workbook contains no worksheets")
+        by_name = {worksheet.title: worksheet for worksheet in worksheets}
+        if sheet is not None and sheet not in by_name:
+            raise JournalError(f"{p}: worksheet {sheet!r} not found")
+        worksheet = worksheets[0] if sheet is None else by_name[sheet]
+        source = f"{p} [{worksheet.title}]"
+        values = worksheet.iter_rows(values_only=True)
+        headers = [_cell_text(cell) for cell in next(values, ())]
+        if not any(headers):
+            raise JournalError(f"{source}: empty header row")
+        rows = (
+            dict(zip(headers, row, strict=False))
+            for row in values
+            if any(cell is not None for cell in row)
+        )
+        return _read_rows(headers, rows, source=source, **kwargs)
+    finally:
+        book.close()
 
 
 def display_tag(tag: str) -> str:

@@ -13,7 +13,7 @@ from alarmkpi import __version__
 from alarmkpi.analysis import Settings, analyze
 from alarmkpi.benchmarks import kpis, overall
 from alarmkpi.demo import write_csv
-from alarmkpi.events import PRESETS, JournalError, parse_state_map, parse_time, read_csv
+from alarmkpi.events import PRESETS, JournalError, parse_state_map, parse_time, read_journal
 from alarmkpi.report import html
 from alarmkpi.summary import markdown, text, to_json
 
@@ -35,8 +35,9 @@ def _write(path: str, content: str) -> None:
 
 def cmd_report(args: argparse.Namespace) -> int:
     try:
-        journal = read_csv(
+        journal = read_journal(
             args.journal,
+            sheet=args.sheet,
             preset=args.preset,
             state_map=parse_state_map(args.state_map) if args.state_map else None,
             time_format=args.time_format,
@@ -93,13 +94,14 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="alarmkpi",
-        description="ISA-18.2 / EEMUA 191 alarm performance KPIs from alarm journal CSV exports.",
+        description="ISA-18.2 / EEMUA 191 alarm performance KPIs from alarm journal exports.",
     )
     p.add_argument("--version", action="version", version=f"alarmkpi {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
 
-    r = sub.add_parser("report", help="analyze an alarm journal CSV")
-    r.add_argument("journal", help="CSV export of the alarm journal / event log")
+    r = sub.add_parser("report", help="analyze a CSV or Excel alarm journal")
+    r.add_argument("journal", help="CSV or XLSX export of the alarm journal / event log")
+    r.add_argument("--sheet", metavar="NAME", help="Excel worksheet (default: first worksheet)")
     out = r.add_argument_group("output")
     out.add_argument("--html", metavar="FILE", help="write the HTML report")
     out.add_argument("--markdown", metavar="FILE", help="write a Markdown summary")
