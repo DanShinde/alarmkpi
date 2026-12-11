@@ -3,7 +3,7 @@
 __version__ = "0.1.0"
 
 from alarmkpi.analysis import Analysis, Settings, analyze
-from alarmkpi.events import Event, Journal, JournalError, read_csv, read_text
+from alarmkpi.events import Event, Journal, JournalError, read_csv, read_journal, read_text
 
 __all__ = [
     "Analysis",
@@ -14,5 +14,6 @@ __all__ = [
     "__version__",
     "analyze",
     "read_csv",
+    "read_journal",
     "read_text",
 ]

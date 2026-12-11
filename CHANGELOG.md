@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `alarmkpi report` accepts XLSX alarm journals with the optional `excel` extra and
+  `--sheet NAME` to select a worksheet.
+
 ## [0.1.0] - 2026-11-22
 
 ### Added
